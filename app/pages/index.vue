@@ -2,7 +2,7 @@
     <v-app>
         <app-drawer />
         <app-bar />
-        <v-main>
+        <v-main class="app-main">
             <div
                 v-if="logModel.parsedLines.length === 0"
                 class="base-title text-center pa-8"
@@ -82,6 +82,10 @@ const uiModel = reactive(useUiModel())
   flex-direction: column;
   height: 100%;
   justify-content: center;
+}
+
+.app-main {
+  height: 100dvh;
 }
 
 .height-100 {

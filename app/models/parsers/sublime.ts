@@ -56,6 +56,11 @@ const parser: Parser = {
                     timeLatency: duration,
                 }
 
+                // Error responses are logged with `~~>` or `<~~`.
+                if (direction.includes('~')) {
+                    message.isError = true
+                }
+
                 if (params) {
                     message.payload = params
                 }

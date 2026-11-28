@@ -289,7 +289,8 @@ class RemoteLogProvider implements LogProvider {
 
         if (message.timestamp) {
             const date = new Date(message.timestamp)
-            message.time = `${date.getHours()}:${date.getMinutes()}:${date.getSeconds()}.${date.getMilliseconds()}`
+            const pad = (value: number, length = 2) => String(value).padStart(length, '0')
+            message.time = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`
         }
 
         if (message.payload && !message.isError && message.name) {
