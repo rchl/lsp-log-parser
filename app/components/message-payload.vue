@@ -42,6 +42,14 @@
                     :key="tab"
                 >
                     <template v-if="tab === 'Rendered'">
+                        <payload-formatter-document-change
+                            v-if="payloadFormatter === 'payload-formatter-document-change'"
+                            :message="message"
+                        />
+                        <payload-formatter-document-open
+                            v-if="payloadFormatter === 'payload-formatter-document-open'"
+                            :message="message"
+                        />
                         <payload-formatter-log-message
                             v-if="payloadFormatter === 'payload-formatter-log-message'"
                             :payload="message.payload"
@@ -84,6 +92,7 @@
 import { computed, ref } from 'vue'
 import { useTheme } from 'vuetify'
 import VueJsonPretty from 'vue-json-pretty'
+import { isDocumentMessage } from '~/models/document-model'
 import { type Message } from '~/models/log-model'
 import { useUiModel } from '~/models/ui-model'
 
@@ -96,6 +105,12 @@ const uiModel = useUiModel()
 
 const payloadFormatter = computed((): string | undefined => {
     const message = props.message
+    if (message.toServer && message.name === 'textDocument/didChange' && isDocumentMessage(message)) {
+        return 'payload-formatter-document-change'
+    }
+    if (message.toServer && message.name === 'textDocument/didOpen' && isDocumentMessage(message)) {
+        return 'payload-formatter-document-open'
+    }
     if (!message.payload || typeof (message.payload) === 'string') {
         return
     }
@@ -136,12 +151,16 @@ const messageTabs = computed(() => {
 
 <script lang="ts">
 import { defineComponent } from 'vue'
+import PayloadFormatterDocumentChange from '~/components/payload-formatter/document-change.vue'
+import PayloadFormatterDocumentOpen from '~/components/payload-formatter/document-open.vue'
 import PayloadFormatterLogMessage from '~/components/payload-formatter/log-message.vue'
 import PayloadFormatterTextDocumentFormattingMessage from '~/components/payload-formatter/text-document-formatting.vue'
 import PayloadFormatterSemanticTokens from '~/components/payload-formatter/semantic-tokens.vue'
 
 export default defineComponent({
     components: {
+        PayloadFormatterDocumentChange,
+        PayloadFormatterDocumentOpen,
         PayloadFormatterLogMessage,
         PayloadFormatterTextDocumentFormattingMessage,
         PayloadFormatterSemanticTokens,

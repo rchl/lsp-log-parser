@@ -23,6 +23,7 @@
     "@vueuse/core": "^15.0.0",
     "@vueuse/nuxt": "^15.0.0",
     "nuxt": "^4.6.2",
+    "vscode-languageserver-textdocument": "^1.0.16",
     "vue-json-pretty": "^2.6.0",
     "vuetify": "^4.3.0"
   },

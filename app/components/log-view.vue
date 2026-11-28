@@ -95,6 +95,7 @@
 import { nextTick, onMounted, ref, watch } from 'vue'
 import { useEventListener, useLocalStorage } from '@vueuse/core'
 import type { VVirtualScroll } from 'vuetify/components'
+import { getDocumentSummary } from '~/models/document-model'
 import { useLogModel, type Message } from '~/models/log-model'
 import { useRemoteModel } from '~/models/remote-model'
 import { useUiModel } from '~/models/ui-model'
@@ -151,6 +152,10 @@ function getDirectionGlyph(message: Message) {
 }
 
 function getPreview(message: Message) {
+    const documentSummary = getDocumentSummary(message)
+    if (documentSummary) {
+        return documentSummary
+    }
     const { payload, payloadSummary } = message
     if (payloadSummary) {
         return payloadSummary
