@@ -7,6 +7,7 @@ export default defineNuxtConfig({
         'vuetify/styles',
         '@mdi/font/css/materialdesignicons.css',
         '~/assets/main.scss',
+        '~/assets/formatters.scss',
     ],
     ssr: false,
     nitro: {

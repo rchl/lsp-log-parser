@@ -2,6 +2,7 @@ import { toRaw } from 'vue'
 import type lsp from 'vscode-languageserver-protocol'
 import { TextDocument } from 'vscode-languageserver-textdocument'
 import type { Message } from '~/models/log-model'
+import { buildEditDiff, type DiffLine, splitLines } from '~/models/text-diff'
 import { useLogModel } from '~/models/log-model'
 
 // Reconstructs document contents from `textDocument/didOpen` and replays `textDocument/didChange` edits on top so
@@ -14,17 +15,6 @@ import { useLogModel } from '~/models/log-model'
 const DID_OPEN = 'textDocument/didOpen'
 const DID_CHANGE = 'textDocument/didChange'
 const DID_CLOSE = 'textDocument/didClose'
-const CONTEXT_LINES = 2
-const MAX_HUNK_LINES = 200
-
-export type DiffSegment = { text: string; mark: boolean }
-
-export type DiffLine = {
-    type: 'context' | 'remove' | 'add' | 'skipped';
-    oldNumber?: number;
-    newNumber?: number;
-    segments: DiffSegment[];
-}
 
 export type ChangeView = {
     label: string;
@@ -61,7 +51,7 @@ const logModel = useLogModel()
 const textAfterCache = new WeakMap<Message, string | null>()
 const eventCache = new WeakMap<Message, DocumentEvent | null>()
 
-function parsePayload(payload: Message['payload']): unknown {
+export function parsePayload(payload: Message['payload']): unknown {
     if (typeof payload !== 'string') {
         return payload
     }
@@ -120,7 +110,7 @@ function createDocument(text: string): TextDocument {
     return TextDocument.create('', '', 0, text)
 }
 
-function samePosition(a: lsp.Position, b: lsp.Position): boolean {
+export function samePosition(a: lsp.Position, b: lsp.Position): boolean {
     return a.line === b.line && a.character === b.character
 }
 
@@ -204,97 +194,7 @@ function getTextBefore(lines: Message[], index: number, key: string): string | n
     return document ? document.getText() : null
 }
 
-function splitLines(text: string): string[] {
-    return text.split('\n').map(line => line.endsWith('\r') ? line.slice(0, -1) : line)
-}
-
-function markedLine(line: string, from: number, to: number): DiffSegment[] {
-    const segments: DiffSegment[] = []
-    if (from > 0) {
-        segments.push({ text: line.slice(0, from), mark: false })
-    }
-    if (to > from) {
-        segments.push({ text: line.slice(from, to), mark: true })
-    }
-    if (to < line.length) {
-        segments.push({ text: line.slice(to), mark: false })
-    }
-    return segments
-}
-
-function lineText(line: DiffLine | undefined): string {
-    return line ? line.segments.map(segment => segment.text).join('') : ''
-}
-
-function pushLimited(target: DiffLine[], lines: DiffLine[]) {
-    if (lines.length <= MAX_HUNK_LINES) {
-        target.push(...lines)
-        return
-    }
-    const half = MAX_HUNK_LINES / 2
-    target.push(...lines.slice(0, half))
-    target.push({ type: 'skipped', segments: [{ text: `… ${lines.length - MAX_HUNK_LINES} more lines …`, mark: false }] })
-    target.push(...lines.slice(-half))
-}
-
-function buildHunk(applied: AppliedChange): DiffLine[] {
-    const beforeDocument = createDocument(applied.before)
-    const afterDocument = createDocument(applied.after)
-    const start = beforeDocument.positionAt(applied.start)
-    const endBefore = beforeDocument.positionAt(applied.endBefore)
-    const endAfter = afterDocument.positionAt(applied.endAfter)
-    const beforeLines = splitLines(applied.before)
-    const afterLines = splitLines(applied.after)
-    const lineDelta = endAfter.line - endBefore.line
-    const result: DiffLine[] = []
-
-    for (let line = Math.max(0, start.line - CONTEXT_LINES); line < start.line; line++) {
-        result.push({ type: 'context', oldNumber: line + 1, newNumber: line + 1, segments: [{ text: beforeLines[line] ?? '', mark: false }] })
-    }
-
-    const removed: DiffLine[] = []
-    for (let line = start.line; line <= endBefore.line; line++) {
-        const text = beforeLines[line] ?? ''
-        const from = line === start.line ? start.character : 0
-        const to = line === endBefore.line ? endBefore.character : text.length
-        removed.push({ type: 'remove', oldNumber: line + 1, segments: markedLine(text, from, to) })
-    }
-    const added: DiffLine[] = []
-    for (let line = start.line; line <= endAfter.line; line++) {
-        const text = afterLines[line] ?? ''
-        const from = line === start.line ? start.character : 0
-        const to = line === endAfter.line ? endAfter.character : text.length
-        added.push({ type: 'add', newNumber: line + 1, segments: markedLine(text, from, to) })
-    }
-    // Lines that end up identical (e.g. the line following an inserted line) are shown as context instead.
-    let head = 0
-    while (head < removed.length && head < added.length && lineText(removed[head]) === lineText(added[head])) {
-        head++
-    }
-    let tail = 0
-    while (tail < removed.length - head && tail < added.length - head
-        && lineText(removed[removed.length - 1 - tail]) === lineText(added[added.length - 1 - tail])) {
-        tail++
-    }
-    const toContext = (line: DiffLine, index: number): DiffLine => ({
-        type: 'context',
-        oldNumber: line.oldNumber,
-        newNumber: added[index]?.newNumber,
-        segments: [{ text: lineText(line), mark: false }],
-    })
-    result.push(...removed.slice(0, head).map(toContext))
-    pushLimited(result, removed.slice(head, removed.length - tail))
-    pushLimited(result, added.slice(head, added.length - tail))
-    result.push(...removed.slice(removed.length - tail).map((line, i) => toContext(line, added.length - tail + i)))
-
-    const contextEnd = Math.min(beforeLines.length, endBefore.line + 1 + CONTEXT_LINES)
-    for (let line = endBefore.line + 1; line < contextEnd; line++) {
-        result.push({ type: 'context', oldNumber: line + 1, newNumber: line + 1 + lineDelta, segments: [{ text: beforeLines[line] ?? '', mark: false }] })
-    }
-    return result
-}
-
-function formatPosition(position: lsp.Position): string {
+export function formatPosition(position: lsp.Position): string {
     return `${position.line + 1}:${position.character + 1}`
 }
 
@@ -307,6 +207,16 @@ function describeChange(change: lsp.TextDocumentContentChangeEvent): string {
         return `Insert at ${formatPosition(start)}`
     }
     return `${change.text ? 'Replace' : 'Delete'} ${formatPosition(start)} – ${formatPosition(end)}`
+}
+
+// Document text as it was right before the given message, as far as it can be reconstructed from the log.
+export function getDocumentTextAt(message: Message, uri: string): string | null {
+    const lines = toRaw(logModel.parsedLines.value)
+    const index = lines.indexOf(toRaw(message))
+    if (index === -1) {
+        return null
+    }
+    return getTextBefore(lines, index, `${message.serverName ?? ''}\n${uri}`)
 }
 
 export function getDidChangeView(message: Message): DidChangeView | null {
@@ -324,7 +234,7 @@ export function getDidChangeView(message: Message): DidChangeView | null {
         const view: ChangeView = { label: describeChange(change), text: change.text, outOfSync: false }
         if (document) {
             const applied = applyChange(document, change)
-            view.lines = buildHunk(applied)
+            view.lines = buildEditDiff(applied.before, [{ start: applied.start, end: applied.endBefore, text: applied.after.slice(applied.start, applied.endAfter) }]).lines
             view.outOfSync = applied.outOfSync
         }
         changes.push(view)
@@ -349,7 +259,7 @@ export function getDidOpenView(message: Message): DidOpenView | null {
     }
 }
 
-function fileName(uri: string): string {
+export function fileName(uri: string): string {
     const name = uri.slice(uri.lastIndexOf('/') + 1)
     try {
         return decodeURIComponent(name)

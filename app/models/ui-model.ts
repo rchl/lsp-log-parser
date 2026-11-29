@@ -292,6 +292,30 @@ function findPairMessage(message: Message): Message | undefined {
     return candidates.find(line => line.pairKey === message.pairKey && line.type === 'reqres' && getMessageKind(line) === 'REQ' !== isRequest)
 }
 
+// The request a response answers, searched in the whole log (not only the visible lines).
+function findRequest(message: Message): Message | undefined {
+    if (!message.pairKey || message.type !== 'reqres' || getMessageKind(message) === 'REQ') {
+        return undefined
+    }
+    const lines = logModel.parsedLines.value
+    for (let index = lines.indexOf(message) - 1; index >= 0; index--) {
+        const line = lines[index]
+        if (line && line.pairKey === message.pairKey && line.type === 'reqres' && getMessageKind(line) === 'REQ') {
+            return line
+        }
+    }
+    return undefined
+}
+
+// Selects a message, clearing the filters if they hide it.
+function selectMessage(message: Message) {
+    if (!filteredLines.value.includes(message)) {
+        queryText.value = ''
+        resetFilters()
+    }
+    selectedMessageId.value = message.id
+}
+
 const selectedMessage = computed(() => filteredLines.value.find(line => line.id === selectedMessageId.value))
 
 export function useUiModel() {
@@ -302,6 +326,7 @@ export function useUiModel() {
         errorDialogVisible,
         filteredLines,
         findPairMessage,
+        findRequest,
         getMessageKind,
         getSessionColor,
         hasActiveFilters,
@@ -318,6 +343,7 @@ export function useUiModel() {
         resetState,
         selectedMessage,
         selectedMessageId,
+        selectMessage,
         setMethodsHidden,
         showError,
         showOnlyMethods,

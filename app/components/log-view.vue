@@ -195,6 +195,13 @@ function scrollIntoView(message: Message) {
     }
 }
 
+// Messages can also be selected from the detail pane (links between related messages).
+watch(() => uiModel.selectedMessage.value, message => {
+    if (message) {
+        scrollIntoView(message)
+    }
+})
+
 function select(message: Message) {
     uiModel.selectedMessageId.value = message.id
     scrollIntoView(message)

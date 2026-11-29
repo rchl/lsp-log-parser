@@ -41,29 +41,12 @@
                     v-for="tab in messageTabs"
                     :key="tab"
                 >
-                    <template v-if="tab === 'Rendered'">
-                        <payload-formatter-document-change
-                            v-if="payloadFormatter === 'payload-formatter-document-change'"
-                            :message="message"
-                        />
-                        <payload-formatter-document-open
-                            v-if="payloadFormatter === 'payload-formatter-document-open'"
-                            :message="message"
-                        />
-                        <payload-formatter-log-message
-                            v-if="payloadFormatter === 'payload-formatter-log-message'"
-                            :payload="message.payload"
-                        />
-                        <payload-formatter-text-document-formatting-message
-                            v-if="payloadFormatter === 'payload-formatter-text-document-formatting-message'"
-                            :payload="message.payload"
-                        />
-                        <payload-formatter-semantic-tokens
-                            v-if="payloadFormatter === 'payload-formatter-semantic-tokens'"
-                            :payload="message.payload"
-                            :token-legend="message.extraData"
-                        />
-                    </template>
+                    <component
+                        :is="payloadFormatter"
+                        v-if="tab === 'Rendered' && payloadFormatter"
+                        :message="message"
+                        :payload="displayPayload"
+                    />
                     <div
                         v-else
                         class="payload-raw"
@@ -89,10 +72,33 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { type Component, computed, ref } from 'vue'
 import { useTheme } from 'vuetify'
 import VueJsonPretty from 'vue-json-pretty'
-import { isDocumentMessage } from '~/models/document-model'
+import CancelRequest from '~/components/payload-formatter/cancel-request.vue'
+import CodeActions from '~/components/payload-formatter/code-actions.vue'
+import CompletionItem from '~/components/payload-formatter/completion-item.vue'
+import CompletionList from '~/components/payload-formatter/completion-list.vue'
+import Configuration from '~/components/payload-formatter/configuration.vue'
+import Diagnostics from '~/components/payload-formatter/diagnostics.vue'
+import DocumentChange from '~/components/payload-formatter/document-change.vue'
+import DocumentOpen from '~/components/payload-formatter/document-open.vue'
+import DocumentPosition from '~/components/payload-formatter/document-position.vue'
+import DocumentSymbols from '~/components/payload-formatter/document-symbols.vue'
+import Hover from '~/components/payload-formatter/hover.vue'
+import InitializeRequest from '~/components/payload-formatter/initialize-request.vue'
+import InitializeResult from '~/components/payload-formatter/initialize-result.vue'
+import InlayHints from '~/components/payload-formatter/inlay-hints.vue'
+import Locations from '~/components/payload-formatter/locations.vue'
+import LogMessage from '~/components/payload-formatter/log-message.vue'
+import Progress from '~/components/payload-formatter/progress.vue'
+import Registrations from '~/components/payload-formatter/registrations.vue'
+import SemanticTokens from '~/components/payload-formatter/semantic-tokens.vue'
+import SignatureHelp from '~/components/payload-formatter/signature-help.vue'
+import TextEdits from '~/components/payload-formatter/text-edits.vue'
+import WorkspaceEdit from '~/components/payload-formatter/workspace-edit.vue'
+import { type FormatterName, getPayloadFormatter } from '~/components/payload-formatter/registry'
+import { parsePayload } from '~/models/document-model'
 import { type Message } from '~/models/log-model'
 import { useUiModel } from '~/models/ui-model'
 
@@ -103,42 +109,46 @@ const props = defineProps<{
 const theme = useTheme()
 const uiModel = useUiModel()
 
-const payloadFormatter = computed((): string | undefined => {
-    const message = props.message
-    if (message.toServer && message.name === 'textDocument/didChange' && isDocumentMessage(message)) {
-        return 'payload-formatter-document-change'
-    }
-    if (message.toServer && message.name === 'textDocument/didOpen' && isDocumentMessage(message)) {
-        return 'payload-formatter-document-open'
-    }
-    if (!message.payload || typeof (message.payload) === 'string') {
-        return
-    }
-    if (message.toServer) {
-        return
-    }
-    if (message.name === 'window/logMessage' || message.name === 'window/showMessage') {
-        return 'payload-formatter-log-message'
-    }
-    if (message.name === 'textDocument/formatting') {
-        return 'payload-formatter-text-document-formatting-message'
-    }
-    if (message.name === 'textDocument/semanticTokens/full' || message.name === 'textDocument/semanticTokens/range') {
-        return 'payload-formatter-semantic-tokens'
-    }
-    return undefined
-})
-// Some log formats keep the payload as JSON text; show it as a tree when it parses.
+// Some log formats keep the payload as JSON text; parse it so it can be shown as a tree and rendered.
 const displayPayload = computed(() => {
     const payload = props.message.payload
     if (typeof payload !== 'string' || !/^\s*[[{]/.test(payload)) {
         return payload
     }
-    try {
-        return JSON.parse(payload) as Record<string, unknown>
-    } catch {
-        return payload
-    }
+    return parsePayload(payload) as Record<string, unknown> | undefined ?? payload
+})
+
+// ESLint can't resolve the types of .vue imports, so assigning them is flagged as unsafe.
+/* eslint-disable @typescript-eslint/no-unsafe-assignment */
+const FORMATTERS: Record<FormatterName, Component> = {
+    'cancel-request': CancelRequest,
+    'code-actions': CodeActions,
+    'completion-item': CompletionItem,
+    'completion-list': CompletionList,
+    configuration: Configuration,
+    diagnostics: Diagnostics,
+    'document-change': DocumentChange,
+    'document-open': DocumentOpen,
+    'document-position': DocumentPosition,
+    'document-symbols': DocumentSymbols,
+    hover: Hover,
+    'initialize-request': InitializeRequest,
+    'initialize-result': InitializeResult,
+    'inlay-hints': InlayHints,
+    locations: Locations,
+    'log-message': LogMessage,
+    progress: Progress,
+    registrations: Registrations,
+    'semantic-tokens': SemanticTokens,
+    'signature-help': SignatureHelp,
+    'text-edits': TextEdits,
+    'workspace-edit': WorkspaceEdit,
+}
+/* eslint-enable @typescript-eslint/no-unsafe-assignment */
+
+const payloadFormatter = computed(() => {
+    const name = getPayloadFormatter(props.message, displayPayload.value, uiModel.getMessageKind(props.message))
+    return name ? FORMATTERS[name] : undefined
 })
 const selectedTabIndex = ref(0)
 const messageTabs = computed(() => {
@@ -146,25 +156,6 @@ const messageTabs = computed(() => {
         return ['Rendered', 'Raw']
     }
     return ['Raw']
-})
-</script>
-
-<script lang="ts">
-import { defineComponent } from 'vue'
-import PayloadFormatterDocumentChange from '~/components/payload-formatter/document-change.vue'
-import PayloadFormatterDocumentOpen from '~/components/payload-formatter/document-open.vue'
-import PayloadFormatterLogMessage from '~/components/payload-formatter/log-message.vue'
-import PayloadFormatterTextDocumentFormattingMessage from '~/components/payload-formatter/text-document-formatting.vue'
-import PayloadFormatterSemanticTokens from '~/components/payload-formatter/semantic-tokens.vue'
-
-export default defineComponent({
-    components: {
-        PayloadFormatterDocumentChange,
-        PayloadFormatterDocumentOpen,
-        PayloadFormatterLogMessage,
-        PayloadFormatterTextDocumentFormattingMessage,
-        PayloadFormatterSemanticTokens,
-    },
 })
 </script>
 

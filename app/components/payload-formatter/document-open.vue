@@ -32,6 +32,7 @@ import type { Message } from '~/models/log-model'
 
 const props = defineProps<{
     message: Message
+    payload?: unknown
 }>()
 
 const view = computed(() => getDidOpenView(props.message))

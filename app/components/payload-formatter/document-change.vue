@@ -35,26 +35,10 @@
                     class="out-of-sync"
                 >out of sync?</span>
             </div>
-            <div
+            <diff-lines
                 v-if="change.lines"
-                class="diff"
-            >
-                <div
-                    v-for="(line, lineIndex) in change.lines"
-                    :key="lineIndex"
-                    class="diff-line"
-                    :class="`diff-${line.type}`"
-                >
-                    <span class="line-number">{{ line.oldNumber }}</span>
-                    <span class="line-number">{{ line.newNumber }}</span>
-                    <span class="line-sign">{{ SIGNS[line.type] }}</span>
-                    <span class="line-text"><span
-                        v-for="(segment, segmentIndex) in line.segments"
-                        :key="segmentIndex"
-                        :class="{ mark: segment.mark }"
-                    >{{ segment.text }}</span></span>
-                </div>
-            </div>
+                :lines="change.lines"
+            />
             <pre
                 v-else-if="change.text"
                 class="inserted-text"
@@ -65,19 +49,14 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { type DiffLine, getDidChangeView } from '~/models/document-model'
+import DiffLines from './shared/diff-lines.vue'
+import { getDidChangeView } from '~/models/document-model'
 import type { Message } from '~/models/log-model'
 
 const props = defineProps<{
     message: Message
+    payload?: unknown
 }>()
-
-const SIGNS: Record<DiffLine['type'], string> = {
-    context: ' ',
-    remove: '−',
-    add: '+',
-    skipped: '',
-}
 
 const view = computed(() => getDidChangeView(props.message))
 </script>
@@ -133,73 +112,6 @@ const view = computed(() => getDidChangeView(props.message))
   color: rgb(var(--v-theme-error));
   font-size: 11px;
   font-weight: 400;
-}
-
-.diff {
-  overflow-x: auto;
-  border-top: 1px solid rgb(var(--v-theme-row-border));
-  border-bottom: 1px solid rgb(var(--v-theme-row-border));
-  font-family: var(--font-mono);
-  line-height: 18px;
-}
-
-.diff-line {
-  display: flex;
-  min-width: max-content;
-}
-
-.line-number {
-  flex: none;
-  width: 36px;
-  padding-right: 6px;
-  color: rgb(var(--v-theme-on-surface), var(--v-disabled-opacity));
-  text-align: right;
-  user-select: none;
-}
-
-.line-sign {
-  flex: none;
-  width: 16px;
-  text-align: center;
-  user-select: none;
-}
-
-.line-text {
-  padding-right: 12px;
-  white-space: pre;
-}
-
-.diff-remove {
-  background: rgb(var(--v-theme-diff-remove));
-
-  .line-sign {
-    color: rgb(var(--v-theme-error));
-  }
-
-  .mark {
-    background: rgb(var(--v-theme-diff-remove-mark));
-  }
-}
-
-.diff-add {
-  background: rgb(var(--v-theme-diff-add));
-
-  .line-sign {
-    color: rgb(var(--v-theme-diff-add-sign));
-  }
-
-  .mark {
-    background: rgb(var(--v-theme-diff-add-mark));
-  }
-}
-
-.diff-skipped {
-  color: rgb(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-style: italic;
-}
-
-.mark {
-  border-radius: 2px;
 }
 
 .inserted-text {
