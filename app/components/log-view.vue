@@ -1,93 +1,96 @@
 <template>
     <div class="log-view">
-        <div class="log-list-column">
-            <v-virtual-scroll
-                ref="scroller"
-                class="log-list"
-                :items="uiModel.filteredLines.value"
-                :item-height="ROW_HEIGHT"
-                item-key="id"
-                height="100%"
-                @scroll.passive="onScroll"
-                @mouseleave="uiModel.hoveredPairKey.value = ''"
-            >
-                <template #default="{ item: line }">
-                    <div
-                        class="log-row"
-                        :class="getRowClass(line)"
-                        @click="select(line)"
-                        @mouseenter="uiModel.hoveredPairKey.value = line.pairKey ?? ''"
-                    >
-                        <span class="col-time">{{ line.time }}</span>
-                        <span
-                            class="col-latency"
-                            :class="{ 'latency-slow': (line.timeLatency ?? 0) >= SLOW_LATENCY_MS }"
-                        >{{ line.timeLatency !== undefined ? `${line.timeLatency}ms` : '' }}</span>
-                        <span
-                            class="col-dir"
-                            :title="line.toServer ? 'Client → Server' : 'Server → Client'"
-                        >{{ getDirectionGlyph(line) }}</span>
-                        <span class="col-kind">{{ uiModel.getMessageKind(line) }}</span>
-                        <span class="col-server">
-                            <span
-                                v-if="line.serverName"
-                                class="swatch"
-                                :style="{ background: uiModel.getSessionColor(line.serverName) }"
-                            />{{ line.serverName }}
-                        </span>
-                        <span class="col-method">
-                            <span
-                                v-if="line.serverName"
-                                class="swatch swatch-inline"
-                                :style="{ background: uiModel.getSessionColor(line.serverName) }"
-                            />{{ line.name }}<span
-                                v-if="line.requestId !== undefined"
-                                class="request-id"
-                            >#{{ line.requestId }}</span>
-                        </span>
-                        <span class="col-preview">{{ getPreview(line) }}</span>
-                        <button
-                            v-if="line.pairKey && line.type === 'reqres'"
-                            class="jump-button"
-                            @click.stop="jumpToPair(line)"
+        <timeline-panel />
+        <div class="log-body">
+            <div class="log-list-column">
+                <v-virtual-scroll
+                    ref="scroller"
+                    class="log-list"
+                    :items="uiModel.filteredLines.value"
+                    :item-height="ROW_HEIGHT"
+                    item-key="id"
+                    height="100%"
+                    @scroll.passive="onScroll"
+                    @mouseleave="uiModel.hoveredPairKey.value = ''"
+                >
+                    <template #default="{ item: line }">
+                        <div
+                            class="log-row"
+                            :class="getRowClass(line)"
+                            @click="select(line)"
+                            @mouseenter="uiModel.hoveredPairKey.value = line.pairKey ?? ''"
                         >
-                            {{ uiModel.getMessageKind(line) === 'REQ' ? 'response ↓' : 'request ↑' }}
-                        </button>
-                    </div>
-                </template>
-            </v-virtual-scroll>
-
-            <div class="log-footer">
-                <span>
-                    {{ uiModel.filteredLines.value.length }}
-                    <template v-if="uiModel.filteredLines.value.length !== logModel.parsedLines.value.length">
-                        / {{ logModel.parsedLines.value.length }}
+                            <span class="col-time">{{ line.time }}</span>
+                            <span
+                                class="col-latency"
+                                :class="{ 'latency-slow': (line.timeLatency ?? 0) >= SLOW_LATENCY_MS }"
+                            >{{ line.timeLatency !== undefined ? `${line.timeLatency}ms` : '' }}</span>
+                            <span
+                                class="col-dir"
+                                :title="line.toServer ? 'Client → Server' : 'Server → Client'"
+                            >{{ getDirectionGlyph(line) }}</span>
+                            <span class="col-kind">{{ uiModel.getMessageKind(line) }}</span>
+                            <span class="col-server">
+                                <span
+                                    v-if="line.serverName"
+                                    class="swatch"
+                                    :style="{ background: uiModel.getSessionColor(line.serverName) }"
+                                />{{ line.serverName }}
+                            </span>
+                            <span class="col-method">
+                                <span
+                                    v-if="line.serverName"
+                                    class="swatch swatch-inline"
+                                    :style="{ background: uiModel.getSessionColor(line.serverName) }"
+                                />{{ line.name }}<span
+                                    v-if="line.requestId !== undefined"
+                                    class="request-id"
+                                >#{{ line.requestId }}</span>
+                            </span>
+                            <span class="col-preview">{{ getPreview(line) }}</span>
+                            <button
+                                v-if="line.pairKey && line.type === 'reqres'"
+                                class="jump-button"
+                                @click.stop="jumpToPair(line)"
+                            >
+                                {{ uiModel.getMessageKind(line) === 'REQ' ? 'response ↓' : 'request ↑' }}
+                            </button>
+                        </div>
                     </template>
-                    messages
-                </span>
-                <span v-if="remoteModel.connected.value">
-                    Limited to the latest {{ logModel.REMOTE_MESSAGE_COUNT_LIMIT }} messages
-                </span>
-                <v-spacer />
-                <span class="keyboard-hints">
-                    <kbd>↑</kbd><kbd>↓</kbd> select · <kbd>[</kbd><kbd>]</kbd> request/response · <kbd>Esc</kbd> close
-                </span>
-            </div>
-        </div>
+                </v-virtual-scroll>
 
-        <template v-if="uiModel.selectedMessage.value">
-            <div
-                class="resize-handle"
-                @pointerdown="startResize"
-            />
-            <message-detail
-                class="detail-pane"
-                :style="{ width: `${detailWidth}px` }"
-                :message="uiModel.selectedMessage.value"
-                @select="select"
-                @close="uiModel.selectedMessageId.value = null"
-            />
-        </template>
+                <div class="log-footer">
+                    <span>
+                        {{ uiModel.filteredLines.value.length }}
+                        <template v-if="uiModel.filteredLines.value.length !== logModel.parsedLines.value.length">
+                            / {{ logModel.parsedLines.value.length }}
+                        </template>
+                        messages
+                    </span>
+                    <span v-if="remoteModel.connected.value">
+                        Limited to the latest {{ logModel.REMOTE_MESSAGE_COUNT_LIMIT }} messages
+                    </span>
+                    <v-spacer />
+                    <span class="keyboard-hints">
+                        <kbd>↑</kbd><kbd>↓</kbd> select · <kbd>[</kbd><kbd>]</kbd> request/response · <kbd>Esc</kbd> close
+                    </span>
+                </div>
+            </div>
+
+            <template v-if="uiModel.selectedMessage.value">
+                <div
+                    class="resize-handle"
+                    @pointerdown="startResize"
+                />
+                <message-detail
+                    class="detail-pane"
+                    :style="{ width: `${detailWidth}px` }"
+                    :message="uiModel.selectedMessage.value"
+                    @select="select"
+                    @close="uiModel.selectedMessageId.value = null"
+                />
+            </template>
+        </div>
     </div>
 </template>
 
@@ -100,6 +103,8 @@ import { useLogModel, type Message } from '~/models/log-model'
 import { useRemoteModel } from '~/models/remote-model'
 import { useUiModel } from '~/models/ui-model'
 import messageDetail from '~/components/message-detail.vue'
+import timelinePanel from '~/components/timeline-panel.vue'
+import { useTimelineModel } from '~/models/timeline-model'
 
 const ROW_HEIGHT = 26
 const SLOW_LATENCY_MS = 500
@@ -108,6 +113,7 @@ const PREVIEW_MAX_LENGTH = 300
 const logModel = useLogModel()
 const uiModel = useUiModel()
 const remoteModel = useRemoteModel()
+const timelineModel = useTimelineModel()
 
 const scroller = ref<VVirtualScroll | null>(null)
 const isScrolledToBottom = ref(false)
@@ -174,11 +180,19 @@ function getRowClass(message: Message) {
         'row-server': !message.toServer && message.type !== 'info',
         'row-error': message.isError || kind === 'ERR',
         'row-wide': !message.payload && !message.payloadSummary,
+        'row-outside': isOutsideTimeline(message),
         'row-selected': message.id === uiModel.selectedMessageId.value,
         'row-pair': Boolean(message.pairKey)
             && message.pairKey === uiModel.hoveredPairKey.value
             && message.id !== uiModel.selectedMessageId.value,
     }
+}
+
+// Messages outside of the time window shown in the timeline are dimmed.
+function isOutsideTimeline(message: Message) {
+    const range = timelineModel.visibleRange.value
+    const time = range ? timelineModel.getMessageTime(message) : undefined
+    return range !== null && time !== undefined && (time < range.start || time > range.end)
 }
 
 function scrollIntoView(message: Message) {
@@ -280,7 +294,14 @@ function startResize(event: PointerEvent) {
 <style lang="scss" scoped>
 .log-view {
   display: flex;
+  flex-direction: column;
   height: 100%;
+  min-height: 0;
+}
+
+.log-body {
+  display: flex;
+  flex: 1;
   min-height: 0;
 }
 
@@ -330,6 +351,10 @@ function startResize(event: PointerEvent) {
 
   &.row-pair {
     background: rgb(var(--v-theme-row-pair));
+  }
+
+  &.row-outside {
+    opacity: 0.45;
   }
 
   &.row-selected,
