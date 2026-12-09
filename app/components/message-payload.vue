@@ -34,6 +34,7 @@
                 </v-btn>
             </div>
             <v-window
+                ref="payloadWindow"
                 v-model="selectedTabIndex"
                 class="payload-window"
             >
@@ -58,6 +59,8 @@
                         <vue-json-pretty
                             v-else
                             :data="displayPayload"
+                            virtual
+                            :height="rawTreeHeight"
                             show-icon
                             :show-line="false"
                             :show-double-quotes="false"
@@ -72,7 +75,8 @@
 </template>
 
 <script setup lang="ts">
-import { type Component, computed, ref } from 'vue'
+import { type Component, computed, ref, useTemplateRef } from 'vue'
+import { useElementSize } from '@vueuse/core'
 import { useTheme } from 'vuetify'
 import VueJsonPretty from 'vue-json-pretty'
 import CancelRequest from '~/components/payload-formatter/cancel-request.vue'
@@ -108,6 +112,13 @@ const props = defineProps<{
 
 const theme = useTheme()
 const uiModel = useUiModel()
+
+// The raw JSON tree is virtualized so that only visible rows are rendered. Virtual mode scrolls inside a box of
+// fixed pixel height, so size it to fill the pane (minus the vertical padding of .payload-raw).
+const RAW_VERTICAL_PADDING = 16
+const payloadWindow = useTemplateRef('payloadWindow')
+const { height: payloadWindowHeight } = useElementSize(payloadWindow)
+const rawTreeHeight = computed(() => Math.max(Math.floor(payloadWindowHeight.value) - RAW_VERTICAL_PADDING, 100))
 
 // Some log formats keep the payload as JSON text; parse it so it can be shown as a tree and rendered.
 const displayPayload = computed(() => {
